@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="76" android:viewportHeight="76">
+    <group android:translateX="-16" android:translateY="-16">
+    <path android:pathData="M30,18L90,18L90,78L78,90L18,90L18,30Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="50" android:gradientRadius="66"
+                android:startColor="#FF3A3440" android:centerColor="#FF1B2130" android:endColor="#FF0C111C" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M26.28,43.91A29.5,29.5 0 0,1 81.72,43.91M81.72,64.09A29.5,29.5 0 0,1 26.28,64.09" android:strokeColor="#FFEEB676" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="miter" />
+    <path android:pathData="M72.62,64.75L75.65,66.50M69.20,69.20L71.68,71.68M64.75,72.62L66.50,75.65M59.56,74.77L60.47,78.15M54.00,75.50L54.00,79.00M48.44,74.77L47.53,78.15M43.25,72.62L41.50,75.65M38.80,69.20L36.32,71.68M35.38,64.75L32.35,66.50M35.38,43.25L32.35,41.50M38.80,38.80L36.32,36.32M43.25,35.38L41.50,32.35M48.44,33.23L47.53,29.85M54.00,32.50L54.00,29.00M59.56,33.23L60.47,29.85M64.75,35.38L66.50,32.35M69.20,38.80L71.68,36.32M72.62,43.25L75.65,41.50" android:strokeColor="#FFEEB676" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="miter" />
+    <path android:pathData="M20,54L30,54L33,48L36.5,60L39,54" android:strokeColor="#FFF9EFE2" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="miter" />
+    <path android:pathData="M69,54L71.5,48L75,60L78,54L88,54" android:strokeColor="#FFF9EFE2" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="miter" />
+    <path android:pathData="M42.00,42.00L66.00,42.00L66.00,66.00L42.00,66.00Z" android:fillColor="#FFEEB676" />
+    <path android:pathData="M46.00,46.00L62.00,46.00L62.00,62.00L46.00,62.00Z" android:strokeColor="#FFFFF7E8" android:strokeWidth="1.7" android:strokeLineCap="butt" android:strokeLineJoin="miter" />
+    <path android:pathData="M50.20,50.20L57.80,50.20L57.80,57.80L50.20,57.80Z" android:fillColor="#FF29293C" />
+    </group>
+</vector>
