@@ -96,6 +96,15 @@ class Pen {
         c.drawArc(x - r, y - r, x + r, y + r, from, sweep, false, line)
     }
 
+    /** A curve given as [count] segments. Butt caps, so translucent joints do not show as dots. */
+    fun segments(c: Canvas, pts: FloatArray, count: Int, width: Float, color: Int) {
+        line.color = color
+        line.strokeWidth = width
+        line.strokeCap = Paint.Cap.BUTT
+        c.drawLines(pts, 0, count * 4, line)
+        line.strokeCap = Paint.Cap.ROUND
+    }
+
     fun stroke(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, width: Float, color: Int) {
         line.color = color
         line.strokeWidth = width

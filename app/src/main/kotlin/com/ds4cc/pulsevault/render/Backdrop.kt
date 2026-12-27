@@ -106,9 +106,7 @@ class Backdrop(private val pen: Pen) {
             px = x
             py = yy
         }
-        pen.line.color = color
-        pen.line.strokeWidth = 1.6f
-        c.drawLines(wave, 0, n * 4, pen.line)
+        pen.segments(c, wave, n, 1.6f, color)
     }
 
     private fun height(x: Float, t: Float): Float {

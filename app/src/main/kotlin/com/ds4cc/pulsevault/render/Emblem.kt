@@ -85,9 +85,7 @@ object Emblem {
             pts[i * 4 + 2] = x + cos(b) * r
             pts[i * 4 + 3] = y + sin(b) * r
         }
-        pen.line.color = color
-        pen.line.strokeWidth = w
-        c.drawLines(pts, 0, n * 4, pen.line)
+        pen.segments(c, pts, n, w, color)
     }
 
     /** Violet Current: a bundle of phase-shifted waves held in a ring. */
@@ -107,9 +105,7 @@ object Emblem {
             pts[i * 4 + 2] = x + b * half
             pts[i * 4 + 3] = y + sin(b * cycles * TAU / 2 + phase) * amp * (1 - b * b)
         }
-        pen.line.color = color
-        pen.line.strokeWidth = w
-        c.drawLines(pts, 0, n * 4, pen.line)
+        pen.segments(c, pts, n, w, color)
     }
 
     /** Blue Hour: a clock face whose hands move with the music. */
@@ -150,9 +146,7 @@ object Emblem {
             lemniscate(i * TAU / n, x, y, r, i * 4)
             lemniscate((i + 1) * TAU / n, x, y, r, i * 4 + 2)
         }
-        pen.line.color = color
-        pen.line.strokeWidth = w
-        c.drawLines(pts, 0, n * 4, pen.line)
+        pen.segments(c, pts, n, w, color)
         lemniscate(((beat / 4) % 1.0).toFloat() * TAU, x, y, r, 0)
         pen.circle(c, pts[0], pts[1], w * 3f, color)
     }
