@@ -1,0 +1,32 @@
+name: Publish release
+
+# Publishes the signed APK on this branch as a GitHub release.
+on:
+  push:
+    branches: [dist]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch this branch
+        run: git clone --depth 1 --branch dist "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+      - name: Publish
+        run: |
+          . ./release.env
+          apk="pulse-vault-${VERSION}.apk"
+          test -f "$apk"
+          sha256sum "$apk"
+          if gh release view "v${VERSION}" > /dev/null 2>&1; then
+            gh release upload "v${VERSION}" "$apk" --clobber
+          else
+            gh release create "v${VERSION}" "$apk" --target "$SOURCE_COMMIT" \
+              --title "Pulse Vault ${VERSION}" --notes-file notes.md --latest
+          fi
