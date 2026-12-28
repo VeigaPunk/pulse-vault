@@ -50,6 +50,11 @@ class GameState(val save: SaveData) {
     /** Squash after landing, 1 decaying to 0. */
     var squash = 0f
     var flagPulse = 0f
+    /** 1 at a take-off that landed on the music's pickup, fading out. */
+    var pulseFlash = 0f
+    /** Jumps this attempt, and how many of them left the ground on the pickup. */
+    var jumps = 0
+    var onPulse = 0
     var hint = false
     var toast = ""
     var toastTime = 0f

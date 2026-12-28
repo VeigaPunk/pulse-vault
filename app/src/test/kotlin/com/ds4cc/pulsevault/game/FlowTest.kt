@@ -269,4 +269,23 @@ class FlowTest {
             r.back(); check("pause")
         }
     }
+
+    @Test
+    fun jumpsOnThePickupAreCountedAndOffBeatJumpsAreNot() {
+        val r = Rig()
+        enter(r, 0)
+        r.playUntil { r.s.screen == Screen.RESULT }
+        assertTrue(r.s.jumps > 20)
+        assertEquals("the pickup bot is always on the pulse", r.s.jumps, r.s.onPulse)
+
+        // A tap on the open runway, far from any pad, is a jump but not on the pulse.
+        val late = Rig()
+        enter(late, 0)
+        while (late.s.phase != Phase.RUNNING || late.s.sim.x < 150) late.frame()
+        late.touch()
+        late.run(0.2)
+        assertEquals(1, late.s.jumps)
+        assertEquals(0, late.s.onPulse)
+        assertEquals(0f, late.s.pulseFlash, 0f)
+    }
 }

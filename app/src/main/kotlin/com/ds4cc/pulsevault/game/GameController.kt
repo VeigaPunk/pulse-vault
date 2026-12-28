@@ -1,5 +1,6 @@
 package com.ds4cc.pulsevault.game
 
+import com.ds4cc.pulsevault.core.Cues
 import com.ds4cc.pulsevault.core.EndlessLevel
 import com.ds4cc.pulsevault.core.Level
 import com.ds4cc.pulsevault.core.SaveData
@@ -68,6 +69,7 @@ class GameController(
             state.shake = maxOf(0f, state.shake - f * 4.5f)
             state.squash = maxOf(0f, state.squash - f * 7f)
             state.flagPulse = maxOf(0f, state.flagPulse - f * 1.6f)
+            state.pulseFlash = maxOf(0f, state.pulseFlash - f * 2.6f)
             state.toastTime = maxOf(0f, state.toastTime - f)
         }
     }
@@ -319,6 +321,9 @@ class GameController(
         save.save()
         drift = 0.0
         driftTime = 0f
+        state.jumps = 0
+        state.onPulse = 0
+        state.pulseFlash = 0f
         state.fx.clearTrail()
     }
 
@@ -410,6 +415,11 @@ class GameController(
         }
         if (e and Sim.JUMPED != 0) {
             audio.play(Sfx.JUMP)
+            state.jumps++
+            if (onPickup(sim.x)) {
+                state.onPulse++
+                state.pulseFlash = 1f
+            }
             for (i in 0 until 3) fx.emit(sim.x.toFloat() + 6, (sim.y + World.CELL).toFloat() - 1, -40 - fx.random() * 160, -20 - fx.random() * 50, 0.28f, 3f, 2)
         }
         if (e and Sim.FLAG != 0) {
@@ -423,6 +433,22 @@ class GameController(
         }
         if (e and Sim.DIED != 0) died()
         if (e and Sim.CLEARED != 0) cleared()
+    }
+
+    /** True when a take-off at [x] is within [PULSE_WINDOW] of a pickup the music plays. */
+    private fun onPickup(x: Double): Boolean {
+        val phrases = state.level.phrases
+        val k = Math.floor((x + World.BEAT) / World.PHRASE_LENGTH).toInt()
+        for (p in maxOf(0, k - 1)..minOf(phrases.size - 1, k)) {
+            val pattern = phrases[p]
+            for (j in pattern.indices) {
+                val ch = pattern[j]
+                if (ch == '.') continue
+                val at = (p * World.PHRASE_BEATS + World.RUNWAY_BEATS + j) * World.BEAT - Cues.pickupSixteenths(ch) * World.BEAT / 4
+                if (Math.abs(x - at) <= PULSE_WINDOW) return true
+            }
+        }
+        return false
     }
 
     private fun died() {
@@ -580,6 +606,8 @@ class GameController(
         private const val PREVIEW_GAIN = 0.5f
         private const val PREVIEW_DEBOUNCE = 0.3f
         private const val MAX_FRAME = 0.075
+        /** How far from the pickup, in world units, a take-off still counts as on the pulse (50 ms). */
+        private const val PULSE_WINDOW = 18.0
         private const val MAX_NUDGE = 0.015
         private const val RESEAT_ERROR = 0.12
     }

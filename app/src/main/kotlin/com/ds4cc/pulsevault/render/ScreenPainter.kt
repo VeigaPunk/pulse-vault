@@ -123,7 +123,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         val body: String
         if (beat < 5.2) {
             title = "TAP ANYWHERE TO JUMP"
-            body = "Take off about half a beat before the spike. The music plays the pickup."
+            body = "Take off on the marked pad, half a beat early. The music plays the pickup."
         } else if (beat < 10) {
             title = "EVERY JUMP IS THE SAME"
             body = "Same height, same length. Only the moment is yours."
@@ -167,7 +167,8 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         val dx = l.right - reach + 8
         val dy = 250f
         c.save()
-        c.scale(reach / 190f, reach / 190f, dx, dy)
+        val open = rise(s.screenTime, 0.05f)
+        c.scale(reach / 190f * (0.9f + 0.1f * open), reach / 190f * (0.9f + 0.1f * open), dx, dy)
         pen.glow(c, dx, dy, 300f + 24 * s.pulse, color, 0.17f + 0.1f * s.pulse)
         pen.circle(c, dx, dy, 190f, Palette.NIGHT.mix(color, 0.05f))
         val notch = Emblem.ratchet(s.beat)
@@ -187,8 +188,8 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
 
         val x = l.left + 4
         pen.text(c, "ONE BUTTON  ·  FIVE SIGNALS", x, 92f, 18f, color, bold = true, spacing = 0.16f)
-        pen.display(c, "PULSE", x + 5, 122f, 104f, Palette.IVORY, weight = 13f)
-        pen.display(c, "VAULT", x + 5, 250f, 104f, color, weight = 13f)
+        pen.display(c, "PULSE", x + 5 - (1f - rise(s.screenTime, 0f)) * 40f, 122f, 104f, Palette.IVORY, weight = 13f)
+        pen.display(c, "VAULT", x + 5 - (1f - rise(s.screenTime, 0.08f)) * 40f, 250f, 104f, color, weight = 13f)
         for (b in l.spots) pen.button(c, b, if (b.action == Action.PLAY) "OPEN THE VAULT" else "SETTINGS", color, b.action == Action.PLAY, s.pressed === b)
         pen.text(c, "Jump on the pulse. Reach the gate.", x, 502f, 18f, Palette.MUTED)
     }
@@ -206,7 +207,14 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
                 pen.text(c, "Practice", b.x + 18, b.cy + 7, 20f, if (on) Palette.SAFE else Palette.TEXT, bold = true)
                 switch(c, b.right - 72, b.cy, on, Palette.SAFE)
             }
-            Action.SELECT -> if (b.index == Signals.ENDLESS) endlessCard(c, s, b) else signalCard(c, s, b)
+            Action.SELECT -> {
+                // Cards rise into place one after another.
+                val k = rise(s.screenTime, 0.035f * b.index)
+                c.save()
+                c.translate(0f, (1f - k) * 30f)
+                if (b.index == Signals.ENDLESS) endlessCard(c, s, b) else signalCard(c, s, b)
+                c.restore()
+            }
             Action.ENTER -> pen.button(c, b, if (s.save.practice && !s.endless) "REHEARSE" else "ENTER", color, true, s.pressed === b)
             else -> Unit
         }
@@ -218,8 +226,8 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             pen.text(c, "Open Channel never ends. Phrases get harder the longer you hold it.", x, y, 19f, Palette.TEXT)
             pen.text(c, "One life, no flags. Your score is the number of beats you survive.", x, y + 27, 18f, Palette.MUTED)
         } else if (s.save.practice) {
-            pen.text(c, "Practice plants a flag at every phrase. You restart from the last one.", x, y, 19f, Palette.TEXT)
-            pen.text(c, "Medals are only earned with practice off.", x, y + 27, 18f, Palette.MUTED)
+            pen.text(c, "Practice plants a flag at every phrase and marks every take-off.", x, y, 19f, Palette.TEXT)
+            pen.text(c, "You restart from the last flag. Medals are only earned with practice off.", x, y + 27, 18f, Palette.MUTED)
         } else {
             pen.diamond(c, x + 8, y - 6, 8f, color, true)
             pen.text(c, "Secured: reach the gate", x + 26, y, 19f, Palette.TEXT)
@@ -362,7 +370,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             Outcome.SECURED -> if (s.flawlessRun) "SIGNAL FLAWLESS" else "SIGNAL SECURED"
         }
         val size = SignalFont.fit(head, if (endless) 72f else 48f, textW)
-        pen.display(c, head, x + 3, l.top + 98, size, Palette.IVORY)
+        pen.display(c, head, x + 3 - (1f - rise(t, 0f)) * 36f, l.top + 98, size, Palette.IVORY)
         val y = l.top + 98 + size + 48
         pen.text(c, s.signal.name, x, y, 26f, color, bold = true)
         val lines = when (s.outcome) {
@@ -374,12 +382,19 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         }
         pen.text(c, lines[0], x, y + 38, 21f, Palette.TEXT)
         pen.text(c, lines[1], x, y + 68, 19f, Palette.MUTED)
+        val timed = s.outcome != Outcome.REHEARSED && s.jumps > 0
+        if (timed) {
+            val all = s.onPulse == s.jumps
+            val note = if (all) "Every jump on the pulse." else "On the pulse: ${s.onPulse} of ${s.jumps} jumps."
+            pen.text(c, note, x, y + 97, 19f, if (all) color else Palette.MUTED)
+        }
         if (!endless && s.outcome == Outcome.SECURED) {
-            medal(c, x + 18, y + 120, true, true, s.newSecured, t, color)
-            pen.text(c, "Secured", x + 46, y + 127, 20f, Palette.TEXT)
+            val my = y + if (timed) 148 else 120
+            medal(c, x + 18, my, true, true, s.newSecured, t, color)
+            pen.text(c, "Secured", x + 46, my + 7, 20f, Palette.TEXT)
             val star = s.save.flawless[i]
-            medal(c, x + 170, y + 120, false, star, s.newFlawless, t - 0.25f, color)
-            pen.text(c, "Flawless", x + 198, y + 127, 20f, if (star) Palette.TEXT else Palette.FAINT)
+            medal(c, x + 170, my, false, star, s.newFlawless, t - 0.25f, color)
+            pen.text(c, "Flawless", x + 198, my + 7, 20f, if (star) Palette.TEXT else Palette.FAINT)
         }
 
         // The vault door, open, with the signal's sign inside.
@@ -398,6 +413,12 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             }
             pen.button(c, b, label, color, b === l.spots[0], s.pressed === b)
         }
+    }
+
+    /** Entrance progress, 0 to 1 with an ease-out, for something that starts [delay] seconds into a screen. */
+    private fun rise(t: Float, delay: Float): Float {
+        val q = 1f - ((t - delay) / 0.3f).coerceIn(0f, 1f)
+        return 1f - q * q * q
     }
 
     private fun collisions(n: Int) = when (n) { 0 -> "No collisions"; 1 -> "1 collision"; else -> "$n collisions" }

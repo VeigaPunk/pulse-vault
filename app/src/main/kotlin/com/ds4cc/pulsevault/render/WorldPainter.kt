@@ -3,6 +3,7 @@ package com.ds4cc.pulsevault.render
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Shader
+import com.ds4cc.pulsevault.core.Cues
 import com.ds4cc.pulsevault.core.Kind
 import com.ds4cc.pulsevault.core.Obstacle
 import com.ds4cc.pulsevault.core.World
@@ -51,6 +52,7 @@ class WorldPainter(private val pen: Pen) {
             if (o.kind == Kind.BLOCK) block(c, (o.x - camera).toFloat(), o, color, s.beat)
             if (o.kind == Kind.SPIKE) spike(c, (o.x - camera).toFloat(), o)
         }
+        if (s.practiceRun || s.hint) takeoffs(c, s, w, camera, color)
         if (s.practiceRun) flags(c, s, w, camera)
         if (!s.endless && s.level.end < camera + w + 500) gate(c, s, (s.level.end - camera).toFloat(), color, pulse)
         if (s.sim.dead <= 0) {
@@ -85,6 +87,17 @@ class WorldPainter(private val pen: Pen) {
                 else -> pen.rect(c, x - 1f, G, 2f, 9f, color.fade(0.22f))
             }
             n++
+        }
+        // Floor plates: seams that sink into the dark, so the space under the line reads as built.
+        for (i in 0 until 3) {
+            pen.rect(c, -20f, G + 54f + i * 21f, w + 40, 1.5f, color.fade(0.075f - i * 0.02f))
+        }
+        var plate = Math.floor(camera / (World.BEAT * 2)).toLong()
+        while (plate * World.BEAT * 2 < camera + w) {
+            val x = (plate * World.BEAT * 2 - camera).toFloat() + (if (plate % 2 == 0L) 0f else World.BEAT.toFloat() / 2)
+            pen.rect(c, x - 0.75f, G + 54f, 1.5f, 21f, color.fade(0.06f))
+            pen.rect(c, x - 0.75f + World.BEAT.toFloat(), G + 75f, 1.5f, 21f, color.fade(0.04f))
+            plate++
         }
         // Light soaking into the floor on each beat.
         pen.shade.shader = soak
@@ -138,6 +151,37 @@ class WorldPainter(private val pen: Pen) {
         pen.triangle(c, x, G, x + w / 2, G - h, x + w, G, Palette.SHARD)
         pen.triangle(c, x + w / 2, G - h + 3, x + w / 2 + 1, G, x + w - 2, G, Palette.CORAL)
         pen.stroke(c, x + 1, G - 1, x + w - 1, G - 1, 2f, Palette.CORAL)
+    }
+
+    /**
+     * Practice aid: a pad on the floor where the cell should stand when it takes off for each
+     * obstacle. It is the same moment the music plays its pickup note, and it lights as the cell
+     * crosses it.
+     */
+    private fun takeoffs(c: Canvas, s: GameState, w: Float, camera: Double, color: Int) {
+        val phrases = s.level.phrases
+        val cell = World.CELL.toFloat()
+        var k = maxOf(0, Math.floor(camera / World.PHRASE_LENGTH).toInt())
+        while (k < phrases.size && k * World.PHRASE_LENGTH < camera + w) {
+            val pattern = phrases[k]
+            for (j in pattern.indices) {
+                val ch = pattern[j]
+                if (ch == '.') continue
+                val at = (k * World.PHRASE_BEATS + World.RUNWAY_BEATS + j) * World.BEAT - Cues.pickupSixteenths(ch) * World.BEAT / 4
+                val x = (at - camera).toFloat()
+                if (x < -cell || x > w) continue
+                // 1 while the cell stands on the pad, fading over the half beat before it.
+                val lead = ((at - s.x) / (World.BEAT / 2)).toFloat()
+                val on = if (lead <= 0f) (1f + lead * 2.5f).coerceIn(0f, 1f) else (1f - lead).coerceIn(0f, 1f) * 0.6f
+                val tone = Palette.IVORY.mix(color, 0.35f).fade(0.55f + 0.45f * on)
+                pen.rect(c, x, G + 7f, cell, 3f, tone)
+                pen.rect(c, x, G + 7f, 3f, 9f, tone)
+                pen.rect(c, x + cell - 3f, G + 7f, 3f, 9f, tone)
+                pen.triangle(c, x + cell / 2 - 6f, G + 24f, x + cell / 2, G + 15f, x + cell / 2 + 6f, G + 24f, tone)
+                if (on > 0f && lead <= 0f) pen.glow(c, x + cell / 2, G + 4f, 34f, color, 0.5f * on)
+            }
+            k++
+        }
     }
 
     private fun flags(c: Canvas, s: GameState, w: Float, camera: Double) {
@@ -215,8 +259,8 @@ class WorldPainter(private val pen: Pen) {
             val size = half * (0.25f + 0.7f * k)
             val x = (fx.trailX[i] - camera).toFloat() + half
             val y = fx.trailY[i] + half
-            pen.rect(c, x - size, y - size, size * 2, size * 2, color.fade(0.055f * k + 0.012f))
-            age -= 2
+            pen.rect(c, x - size, y - size, size * 2, size * 2, color.fade(0.03f * k + 0.006f))
+            age--
         }
     }
 
@@ -232,6 +276,13 @@ class WorldPainter(private val pen: Pen) {
         c.rotate(Math.toDegrees(s.rot % (2 * PI)).toFloat())
         body(c, half, color, pulse)
         c.restore()
+        if (s.pulseFlash > 0f) {
+            // A take-off on the pickup: a ring opens from the cell and is gone in under half a second.
+            val k = 1f - s.pulseFlash
+            val grow = 1f - (1f - k) * (1f - k)
+            pen.ring(c, cx, cy, 26f + 44f * grow, 4f * s.pulseFlash + 0.5f, Palette.IVORY.fade(0.85f * s.pulseFlash))
+            pen.ring(c, cx, cy, 20f + 26f * grow, 2f, color.fade(0.7f * s.pulseFlash))
+        }
         if (s.phase == Phase.COUNT_IN) {
             val k = (s.countIn / s.countInTotal).toFloat().coerceIn(0f, 1f)
             pen.arc(c, cx, cy, 46f, -90f, 360f * k, 3.5f, Palette.IVORY.fade(0.9f))
