@@ -1,0 +1,9 @@
+{
+  "tag": "v1.0.0",
+  "title": "Pulse Vault 1.0.0",
+  "file": "pulse-vault-1.0.0.ipa",
+  "run": 52390852712,
+  "artifact": "pulse-vault-ipa",
+  "sha256": "c34fd66287a8973aff2eb1a9185a3d7361b3d0776c67c9e36e588499d60b00a7",
+  "notes": "## iPhone\n\n`pulse-vault-1.0.0.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `c34fd66287a8973aff2eb1a9185a3d7361b3d0776c67c9e36e588499d60b00a7`\n"
+}
