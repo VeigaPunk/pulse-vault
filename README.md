@@ -32,6 +32,16 @@ Amber Signal, Glass Circuit, Violet Current, Blue Hour and Last Transmission, in
 
 Music and effects volume, vibration, and an audio sync slider for Bluetooth headphones or a phone whose speaker runs late. Progress is stored on the device and can be reset from the same screen.
 
+## iPhone and iPad
+
+The same game runs on iOS 16 and newer from `ios/`. `ios/web/build.sh` compiles the Android app's own Kotlin to
+JavaScript, with a small stand-in for the parts of Android it uses, and a small Swift app shows the result.
+It is not on the App Store. Install the `.ipa` with [SideStore](https://sidestore.io), AltStore or Sideloadly, which
+sign it with your own Apple ID. With a free Apple ID the signature lasts 7 days, and SideStore and AltStore renew it.
+
+The `iOS` workflow builds the `.ipa` on a GitHub Mac (artifact `pulse-vault-ipa`), checks it and plays the game in an iPhone
+simulator. It has not been tried on a physical iPhone yet.
+
 ## Building
 
 The project is plain Kotlin with no runtime dependencies.
