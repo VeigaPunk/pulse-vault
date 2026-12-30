@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import WebKit
 
@@ -5,6 +6,7 @@ import WebKit
 final class GameViewController: UIViewController, WKNavigationDelegate, UIScrollViewDelegate {
     private let bridge = HostBridge()
     private var web: WKWebView!
+    private var audioObservers: [NSObjectProtocol] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -50,7 +52,25 @@ final class GameViewController: UIViewController, WKNavigationDelegate, UIScroll
                                                queue: .main) { [weak self] _ in
             self?.web.scrollView.setContentOffset(.zero, animated: false)
         }
+        // Losing headphones or a call need not resign the scene, so watch the audio session itself.
+        let center = NotificationCenter.default
+        audioObservers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil,
+                                                 queue: .main) { [weak self] note in
+            guard let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?.intValue,
+                  reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            self?.web?.evaluateJavaScript(Game.autoPause)
+        })
+        audioObservers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil,
+                                                 queue: .main) { [weak self] note in
+            guard let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue,
+                  type == AVAudioSession.InterruptionType.began.rawValue else { return }
+            self?.web?.evaluateJavaScript(Game.autoPause)
+        })
         load()
+    }
+
+    deinit {
+        for observer in audioObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     override var prefersStatusBarHidden: Bool { Game.fullBleed }

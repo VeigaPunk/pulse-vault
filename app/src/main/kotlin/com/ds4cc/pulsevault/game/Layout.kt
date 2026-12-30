@@ -69,33 +69,74 @@ class Layout {
         }
     }
 
-    private fun title() = listOf(
-        Spot(Action.PLAY, 0, left + 4, 394f, 268f, 66f),
-        Spot(Action.SETTINGS, 0, left + 290, 394f, 168f, 66f),
-    )
+    private fun title(): List<Spot> {
+        val span = (right - left).coerceAtLeast(0f)
+        val x = left + minOf(4f, span / 10f)
+        val avail = minOf(454f, (right - x).coerceAtLeast(0f))
+        val gap = minOf(18f, avail * 0.1f)
+        val w1 = if (avail >= 454f) 268f else (avail - gap).coerceAtLeast(0f) * (268f / 436f)
+        val w2 = (avail - gap - w1).coerceAtLeast(0f)
+        return listOf(
+            Spot(Action.PLAY, 0, x, 394f, w1, 66f),
+            Spot(Action.SETTINGS, 0, x + w1 + gap, 394f, w2, 66f),
+        )
+    }
 
     private fun select(): List<Spot> {
         val out = ArrayList<Spot>()
-        out += Spot(Action.BACK, 0, left, top + 18, 60f, 60f, 8f)
-        out += Spot(Action.SETTINGS, 0, right - 60, top + 18, 60f, 60f, 6f)
-        out += Spot(Action.PRACTICE, 0, right - 60 - 14 - 206, top + 18, 206f, 60f, 6f)
-        val gap = 14f
+        val span = (right - left).coerceAtLeast(0f)
+        val icon = minOf(60f, span / 2f)
+        out += Spot(Action.BACK, 0, left, top + 18, icon, 60f, 8f)
+        out += Spot(Action.SETTINGS, 0, right - icon, top + 18, icon, 60f, 6f)
+        if (span >= 360f) {
+            out += Spot(Action.PRACTICE, 0, right - icon - 14 - 206, top + 18, 206f, 60f, 6f)
+        } else {
+            val middle = (span - 2f * icon).coerceAtLeast(0f)
+            val gap = minOf(16f, middle / 4f)
+            val w = minOf(206f, (middle - 2f * gap).coerceAtLeast(0f))
+            out += Spot(Action.PRACTICE, 0, left + icon + (middle - w) / 2f, top + 18, w, 60f, 6f)
+        }
+        val gap = minOf(14f, span / 8f)
         val y0 = top + 94
         val footer = 78f
         val h = (bottom - 16 - footer - gap - y0 - gap) / 2
-        val w = (right - left - 2 * gap) / 3
+        val w = ((span - 2 * gap) / 3).coerceAtLeast(0f)
         for (i in 0..Signals.ENDLESS) {
             out += Spot(Action.SELECT, i, left + (i % 3) * (w + gap), y0 + (i / 3) * (h + gap), w, h, 3f)
         }
-        out += Spot(Action.ENTER, 0, right - 230, bottom - 16 - 68, 230f, 64f, 6f)
+        val enterW = minOf(230f, span)
+        out += Spot(Action.ENTER, 0, right - enterW, bottom - 16 - 68, enterW, 64f, 6f)
         return out
     }
 
     private fun settings(): List<Spot> {
         val out = ArrayList<Spot>()
         out += Spot(Action.BACK, 0, left, top + 18, 60f, 60f, 8f)
+        val span = right - left
         val gap = 36f
-        val col = (right - left - gap) / 2
+        val col = (span - gap) / 2
+        if (span < SETTINGS_COMPACT_SPAN) {
+            val pad = minOf(12f, (span / 8f).coerceAtLeast(0f))
+            val x = left + pad
+            val w = (span - 2f * pad).coerceAtLeast(0f)
+            val musicCenter = top + 136f
+            val room = (bottom - 16f - 72f - 46f - (musicCenter + 238f)).coerceAtLeast(0f)
+            val sfxCenter = musicCenter + 74f + room * 0.35f
+            val hapCenter = sfxCenter + 76f + room * 0.35f
+            val offsetCenter = hapCenter + 88f + room * 0.3f
+            out += Spot(Action.MUSIC, 0, x, musicCenter - 22f, w, 44f, 14f)
+            out += Spot(Action.SFX, 0, x, sfxCenter - 22f, w, 44f, 14f)
+            out += Spot(Action.HAPTICS, 0, left, hapCenter - 30f, span.coerceAtLeast(0f), 60f, 2f)
+            val trackRoom = (w - 128f).coerceAtLeast(0f)
+            val stepGap = minOf(24f, (trackRoom / 4f).coerceAtLeast(22f))
+            val sliderW = (trackRoom - 2f * stepGap).coerceAtLeast(0f)
+            val downY = offsetCenter - 30f
+            out += Spot(Action.OFFSET_DOWN, 0, x, downY, 64f, 60f, 6f)
+            out += Spot(Action.OFFSET_UP, 0, x + w - 64f, downY, 64f, 60f, 6f)
+            out += Spot(Action.OFFSET, 0, x + 64f + stepGap, offsetCenter - 22f, sliderW, 44f, 14f)
+            out += Spot(Action.RESET, 0, left, bottom - 16f - 72f, minOf(span, 360f).coerceAtLeast(0f), 60f, 6f)
+            return out
+        }
         out += Spot(Action.MUSIC, 0, left + 14, 150f, col - 28, 44f, 14f)
         out += Spot(Action.SFX, 0, left + 14, 248f, col - 28, 44f, 14f)
         out += Spot(Action.HAPTICS, 0, left, 316f, col, 72f, 2f)
@@ -108,29 +149,46 @@ class Layout {
     }
 
     private fun confirm(): List<Spot> {
-        val c = width / 2
+        val span = minOf(500f, (right - left).coerceAtLeast(0f))
+        val gap = minOf(20f, span * 0.1f)
+        val w = (span - gap).coerceAtLeast(0f) / 2f
+        val x = (width / 2f - span / 2f).coerceIn(left, maxOf(left, right - span))
         return listOf(
-            Spot(Action.RESET_NO, 0, c - 250, 318f, 240f, 66f),
-            Spot(Action.RESET_YES, 0, c + 10, 318f, 240f, 66f),
+            Spot(Action.RESET_NO, 0, x, 318f, w, 66f),
+            Spot(Action.RESET_YES, 0, x + w + gap, 318f, w, 66f),
         )
     }
 
     /** A row of buttons; the first is the primary one and is [lead] times as wide. */
     private fun row(actions: List<Action>, y: Float, lead: Float, x0: Float = left, x1: Float = right): List<Spot> {
         val gap = 14f
-        val total = minOf(x1 - x0, 820f)
-        val start = if (x0 == left && x1 == right) (width - total) / 2 else x0
-        val unit = (total - gap * (actions.size - 1)) / (actions.size - 1 + lead)
-        var x = start
+        val total = minOf(x1 - x0, 820f).coerceAtLeast(0f)
+        val start = (if (x0 == left && x1 == right) (width - total) / 2f else x0).coerceIn(x0, maxOf(x0, x1 - total))
+        val need = 60f * (actions.size - 1 + lead) + gap * (actions.size - 1)
+        if (total >= need || actions.size <= 1) {
+            val unit = (total - gap * (actions.size - 1)) / (actions.size - 1 + lead)
+            var x = start
+            return actions.mapIndexed { i, a ->
+                val w = if (i == 0) unit * lead else unit
+                Spot(a, 0, x, y, w, 66f).also { x += w + gap }
+            }
+        }
+        // Narrow windows wrap into two columns rather than shrinking buttons below a touch target.
+        val rows = (actions.size + 1) / 2
+        val h = 66f
+        val blockH = rows * h + (rows - 1) * gap
+        val firstY = (y + (h - blockH) / 2f).coerceIn(top + 12f, maxOf(top + 12f, bottom - 12f - blockH))
+        val unit = ((total - gap) / 2f).coerceAtLeast(0f)
         return actions.mapIndexed { i, a ->
-            val w = if (i == 0) unit * lead else unit
-            Spot(a, 0, x, y, w, 66f).also { x += w + gap }
+            Spot(a, 0, start + (i % 2) * (unit + gap), firstY + (i / 2) * (h + gap), unit, h)
         }
     }
 
     companion object {
         const val MARGIN = 28f
+        /** Below this span settings() stacks all rows across the full width. */
+        const val SETTINGS_COMPACT_SPAN = 596f
         /** Maps a touch x to 0..1 on a slider. */
-        fun fraction(s: Spot, px: Float) = ((px - s.x) / s.w).coerceIn(0f, 1f)
+        fun fraction(s: Spot, px: Float) = if (s.w <= 0f) 0f else ((px - s.x) / s.w).coerceIn(0f, 1f)
     }
 }

@@ -20,6 +20,9 @@ class GameState(val save: SaveData) {
     var clock = 0.0
     val layout = Layout()
     var pressed: Spot? = null
+    var focusIndex = 0
+    /** True once keys or a D-pad move focus, until a touch takes over. */
+    var focusByKey = false
     var confirmReset = false
     /** Where Settings returns to. */
     var settingsFrom = Screen.TITLE
@@ -52,7 +55,7 @@ class GameState(val save: SaveData) {
     var flagPulse = 0f
     /** 1 at a take-off that landed on the music's pickup, fading out. */
     var pulseFlash = 0f
-    /** Jumps this attempt, and how many of them left the ground on the pickup. */
+    /** Jumps this run, and how many of them left the ground on the pickup. */
     var jumps = 0
     var onPulse = 0
     var hint = false

@@ -7,6 +7,7 @@ import com.ds4cc.pulsevault.core.Signals
 import com.ds4cc.pulsevault.core.World
 import com.ds4cc.pulsevault.game.Action
 import com.ds4cc.pulsevault.game.GameState
+import com.ds4cc.pulsevault.game.Layout
 import com.ds4cc.pulsevault.game.Outcome
 import com.ds4cc.pulsevault.game.Phase
 import com.ds4cc.pulsevault.game.Screen
@@ -19,6 +20,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
     private val prints = arrayOfNulls<FloatArray>(Signals.COUNT)
     private var attemptValue = -1
     private var attemptPractice = false
+    private var attemptEndless = false
     private var attemptText = ""
     private var beatsValue = -1
     private var beatsText = "0"
@@ -32,9 +34,10 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         val color = s.signal.color
         val x = l.left
         val top = l.top + 22
-        if (s.attempt != attemptValue || s.practiceRun != attemptPractice) {
+        if (s.attempt != attemptValue || s.practiceRun != attemptPractice || s.endless != attemptEndless) {
             attemptValue = s.attempt
             attemptPractice = s.practiceRun
+            attemptEndless = s.endless
             attemptText = "ATTEMPT ${s.attempt}  ·  ${if (s.practiceRun) "PRACTICE" else if (s.endless) "ENDLESS" else "NORMAL"}"
         }
         pen.display(c, s.signal.name, x, top, 17f, Palette.TEXT, weight = 2.6f)
@@ -112,7 +115,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         if (s.hint && s.phase != Phase.LOADING) hint(c, s, mid, color)
         if (s.toastTime > 0 && s.sim.dead <= 0) {
             val k = minOf(1f, s.toastTime * 3)
-            pen.display(c, s.toast, mid, 120f, 30f, color.mix(Palette.IVORY, 0.25f).fade(k), Align.CENTER)
+            pen.display(c, s.toast, mid, if (s.hint) 78f else 120f, 30f, color.mix(Palette.IVORY, 0.25f).fade(k), Align.CENTER)
         }
     }
 
@@ -154,6 +157,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             Action.SETTINGS -> "SETTINGS"
             else -> "LEAVE"
         }, color, b.action == Action.RESUME, s.pressed === b)
+        focusRing(c, s)
     }
 
     // ---- Menus -------------------------------------------------------------------------------
@@ -191,6 +195,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         pen.display(c, "PULSE", x + 5 - (1f - rise(s.screenTime, 0f)) * 40f, 122f, 104f, Palette.IVORY, weight = 13f)
         pen.display(c, "VAULT", x + 5 - (1f - rise(s.screenTime, 0.08f)) * 40f, 250f, 104f, color, weight = 13f)
         for (b in l.spots) pen.button(c, b, if (b.action == Action.PLAY) "OPEN THE VAULT" else "SETTINGS", color, b.action == Action.PLAY, s.pressed === b)
+        focusRing(c, s)
         pen.text(c, "Jump on the pulse. Reach the gate.", x, 502f, 18f, Palette.MUTED)
     }
 
@@ -204,8 +209,14 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             Action.PRACTICE -> {
                 val on = s.save.practice
                 pen.plate(c, b.x, b.y, b.w, b.h, 12f, Palette.RAISED, if (on) Palette.SAFE.fade(0.8f) else 0xFFFFFF.fade(0.2f))
-                pen.text(c, "Practice", b.x + 18, b.cy + 7, 20f, if (on) Palette.SAFE else Palette.TEXT, bold = true)
-                switch(c, b.right - 72, b.cy, on, Palette.SAFE)
+                if (b.w >= 170f) {
+                    pen.text(c, "Practice", b.x + 18, b.cy + 7, 20f, if (on) Palette.SAFE else Palette.TEXT, bold = true)
+                    switch(c, b.right - 72, b.cy, on, Palette.SAFE)
+                } else {
+                    val label = "Practice"
+                    val size = minOf(18f, 18f * (b.w - 14f).coerceAtLeast(0f) / pen.textWidth(label, 18f, true))
+                    if (size > 0f) pen.text(c, label, b.cx, b.cy + size * 0.35f, size, if (on) Palette.SAFE else Palette.TEXT, Align.CENTER, bold = true)
+                }
             }
             Action.SELECT -> {
                 // Cards rise into place one after another.
@@ -218,21 +229,41 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             Action.ENTER -> pen.button(c, b, if (s.save.practice && !s.endless) "REHEARSE" else "ENTER", color, true, s.pressed === b)
             else -> Unit
         }
+        focusRing(c, s)
         // Footer: what the selection means.
         val enter = l.find(Action.ENTER) ?: return
         val x = l.left + 4
         val y = enter.y + 26
-        if (s.endless) {
-            pen.text(c, "Open Channel never ends. Phrases get harder the longer you hold it.", x, y, 19f, Palette.TEXT)
-            pen.text(c, "One life, no flags. Your score is the number of beats you survive.", x, y + 27, 18f, Palette.MUTED)
-        } else if (s.save.practice) {
-            pen.text(c, "Practice plants a flag at every phrase and marks every take-off.", x, y, 19f, Palette.TEXT)
-            pen.text(c, "You restart from the last flag. Medals are only earned with practice off.", x, y + 27, 18f, Palette.MUTED)
-        } else {
-            pen.diamond(c, x + 8, y - 6, 8f, color, true)
-            pen.text(c, "Secured: reach the gate", x + 26, y, 19f, Palette.TEXT)
-            pen.star(c, x + 8, y + 20, 9.5f, color, true)
-            pen.text(c, "Flawless: reach it on the first attempt of a run", x + 26, y + 27, 19f, Palette.TEXT)
+        val medal = !s.endless && !s.save.practice
+        val first: String
+        val second: String
+        when {
+            s.endless -> {
+                first = "Open Channel never ends; it gets harder."
+                second = "One life, no flags. Score = beats survived."
+            }
+            s.save.practice -> {
+                first = "Practice flags every phrase and marks take-offs."
+                second = "You restart from the last flag; medals need it off."
+            }
+            else -> {
+                first = "Secured: reach the gate"
+                second = "Flawless: reach it on the first attempt of a run"
+            }
+        }
+        val indent = if (medal) 26f else 0f
+        val avail = (enter.x - x - 16f - indent).coerceAtLeast(0f)
+        val secondSize = if (medal) 19f else 18f
+        val need = maxOf(pen.textWidth(first, 19f), pen.textWidth(second, secondSize))
+        // Narrow windows may scale or hide the footer; tablet and desktop widths use full-size copy.
+        val scale = if (need > 0f) minOf(1f, avail / need) else 1f
+        if (scale >= 0.65f) {
+            if (medal) {
+                pen.diamond(c, x + 8, y - 6, 8f, color, true)
+                pen.star(c, x + 8, y + 20, 9.5f, color, true)
+            }
+            pen.text(c, first, x + indent, y, 19f * scale, Palette.TEXT)
+            pen.text(c, second, x + indent, y + 27, secondSize * scale, if (medal) Palette.TEXT else Palette.MUTED)
         }
     }
 
@@ -243,7 +274,13 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         pen.line.strokeWidth = 3.2f
         c.drawLine(b.cx + 5, b.cy - 11, b.cx - 6, b.cy, pen.line)
         c.drawLine(b.cx - 6, b.cy, b.cx + 5, b.cy + 11, pen.line)
-        pen.display(c, title, b.right + 24, b.cy - 14, 28f, Palette.IVORY)
+        val limit = minOf(
+            s.layout.find(Action.PRACTICE)?.x ?: s.layout.right,
+            s.layout.find(Action.SETTINGS)?.x ?: s.layout.right,
+        )
+        val avail = limit - 16f - (b.right + 24f)
+        val size = if (avail > 0f) SignalFont.fit(title, 28f, avail) else 0f
+        if (size >= 18f) pen.display(c, title, b.right + 24, b.cy - 14, size, Palette.IVORY)
     }
 
     private fun iconPlate(c: Canvas, b: Spot, pressed: Boolean) =
@@ -273,6 +310,16 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
     private fun signalCard(c: Canvas, s: GameState, b: Spot) {
         val sig = Signals.all[b.index]
         cardPlate(c, s, b, sig.color)
+        if (b.w < 200f) {
+            val x = b.x + 12f
+            val w = (b.w - 24f).coerceAtLeast(0f)
+            pen.display(c, NUMBERS[b.index], x, b.y + 16f, 14f, sig.color)
+            if (w > 0f) pen.display(c, sig.name, x, b.y + 38f, SignalFont.fit(sig.name, 15f, w), Palette.TEXT)
+            val best = if (s.save.practice) s.save.practiceBest[b.index] else s.save.best[b.index]
+            if (w > 0f) print(c, s.levels[b.index], b.index, x, b.y + 68f, w, 22f, best / 1000f, sig.color)
+            pen.text(c, percent[(best / 10).coerceIn(0, 100)], b.cx, b.bottom - 12f, 16f, if (best > 0) Palette.TEXT else Palette.FAINT, Align.CENTER, bold = true)
+            return
+        }
         val x = b.x + 18
         val r = b.right - 18
         pen.display(c, NUMBERS[b.index], x, b.y + 18, 15f, sig.color)
@@ -296,6 +343,12 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
     private fun endlessCard(c: Canvas, s: GameState, b: Spot) {
         val sig = Signals.endless
         cardPlate(c, s, b, sig.color)
+        if (b.w < 200f) {
+            Emblem.draw(c, pen, Signals.ENDLESS, b.cx, b.cy - 6f, (b.w * 0.28f).coerceAtMost(34f), s.beat, sig.color.fade(0.85f), 2.2f)
+            val best = s.save.endlessBest
+            pen.text(c, "$best", b.cx, b.bottom - 12f, 16f, if (best > 0) Palette.TEXT else Palette.FAINT, Align.CENTER, bold = true)
+            return
+        }
         val x = b.x + 18
         val r = b.right - 18
         pen.text(c, "Endless", x, b.y + 33, 18f, sig.color, bold = true)
@@ -363,7 +416,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             else -> "SIGNAL CLEARED"
         }
         pen.text(c, kicker, x, l.top + 72, 18f, color, bold = true, spacing = 0.18f)
-        val textW = l.right - x - 330
+        val textW = (l.right - x - 330f).coerceAtLeast(1f)
         val head = when (s.outcome) {
             Outcome.ENDLESS -> if (s.finalBeats == 1) "1 BEAT" else "${s.finalBeats} BEATS"
             Outcome.REHEARSED -> "SIGNAL REHEARSED"
@@ -378,15 +431,15 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
             else arrayOf("Best ${s.save.endlessBest} beats.", "It opens differently every time.")
             Outcome.REHEARSED -> arrayOf(collisions(s.deaths), "Turn practice off to earn the medal.")
             Outcome.SECURED -> if (s.flawlessRun) arrayOf("First attempt, no collisions.", "Nothing left to prove on this one.")
-            else arrayOf("${s.attempt} attempts, ${collisions(s.deaths).lowercase()}.", if (s.save.flawless[i]) "Both medals are yours." else "Clear it on the first attempt of a run for the star.")
+            else arrayOf("${s.attempt} attempts, ${collisions(s.deaths).lowercase()}.", if (s.save.flawless[i]) "Both medals are yours." else "Earn the star on the first attempt.")
         }
-        pen.text(c, lines[0], x, y + 38, 21f, Palette.TEXT)
-        pen.text(c, lines[1], x, y + 68, 19f, Palette.MUTED)
-        val timed = s.outcome != Outcome.REHEARSED && s.jumps > 0
+        resultLine(c, lines[0], x, y + 38, 21f, Palette.TEXT, textW)
+        resultLine(c, lines[1], x, y + 68, 19f, Palette.MUTED, textW)
+        val timed = s.jumps > 0
         if (timed) {
             val all = s.onPulse == s.jumps
             val note = if (all) "Every jump on the pulse." else "On the pulse: ${s.onPulse} of ${s.jumps} jumps."
-            pen.text(c, note, x, y + 97, 19f, if (all) color else Palette.MUTED)
+            resultLine(c, note, x, y + 97, 19f, if (all) color else Palette.MUTED, textW)
         }
         if (!endless && s.outcome == Outcome.SECURED) {
             val my = y + if (timed) 148 else 120
@@ -412,6 +465,24 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
                 else -> "SIGNALS"
             }
             pen.button(c, b, label, color, b === l.spots[0], s.pressed === b)
+        }
+        focusRing(c, s)
+    }
+
+    private fun resultLine(c: Canvas, text: String, x: Float, y: Float, size: Float, color: Int, width: Float) {
+        val measured = pen.textWidth(text, size)
+        val fit = if (measured > width && measured > 0f) size * width / measured else size
+        pen.text(c, text, x, y, fit, color)
+    }
+
+    private fun focusRing(c: Canvas, s: GameState) {
+        if (!s.focusByKey) return
+        val b = s.layout.spots.getOrNull(s.focusIndex) ?: return
+        val clear = Palette.NIGHT.fade(0f)
+        if (b.slider) {
+            pen.plate(c, b.x - 6f, b.cy - 21f, b.w + 12f, 42f, 10f, clear, Palette.IVORY, 2.5f)
+        } else {
+            pen.plate(c, b.x - 5f, b.y - 5f, b.w + 10f, b.h + 10f, 16f, clear, Palette.IVORY, 2.5f)
         }
     }
 
@@ -453,6 +524,20 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         switch(c, hap.right - 68, hap.cy, save.haptics, color)
         pen.button(c, reset, "RESET PROGRESS", color, false, s.pressed === reset)
 
+        val ms = save.offsetMs
+        val msText = if (ms > 0) "+$ms ms" else "$ms ms"
+        if (l.right - l.left < Layout.SETTINGS_COMPACT_SPAN) {
+            pen.text(c, "Audio sync", down.x, down.cy - 42f, 20f, Palette.TEXT, bold = true)
+            pen.text(c, msText, up.right, down.cy - 42f, 20f, color, Align.RIGHT, bold = true)
+            step(c, down, "-", s.pressed === down)
+            step(c, up, "+", s.pressed === up)
+            val k = (ms - SaveData.OFFSET_MIN) / (SaveData.OFFSET_MAX - SaveData.OFFSET_MIN).toFloat()
+            val zero = -SaveData.OFFSET_MIN / (SaveData.OFFSET_MAX - SaveData.OFFSET_MIN).toFloat()
+            track(c, offset, k, zero, color, s.pressed === offset)
+            focusRing(c, s)
+            return
+        }
+
         // Audio sync panel.
         val px = down.x - 16
         val pr = up.right + 16
@@ -460,8 +545,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         val ph = l.bottom - 16 - 12 - py
         pen.plate(c, px, py, pr - px, ph, 16f, Palette.PANEL.fade(0.92f), 0xFFFFFF.fade(0.13f))
         pen.text(c, "Audio sync", px + 18, py + 38, 21f, Palette.TEXT, bold = true)
-        val ms = save.offsetMs
-        pen.text(c, if (ms > 0) "+$ms ms" else "$ms ms", pr - 18, py + 38, 21f, color, Align.RIGHT, bold = true)
+        pen.text(c, msText, pr - 18, py + 38, 21f, color, Align.RIGHT, bold = true)
         // A marker sweeps through the centre line exactly on each beat you should hear.
         val sy = py + 92
         val sl = px + 30
@@ -483,6 +567,7 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
         val tw = pr - px - 36
         val ty = pen.paragraph(c, SYNC_HOW, px + 18, 348f, tw, 18f, 24f, Palette.TEXT)
         pen.paragraph(c, SYNC_NOTE, px + 18, ty + 8, tw, 18f, 24f, Palette.MUTED)
+        focusRing(c, s)
     }
 
     private fun level(c: Canvas, b: Spot, label: String, v: Float, color: Int, active: Boolean) {
@@ -508,15 +593,26 @@ class ScreenPainter(private val pen: Pen, private val world: WorldPainter) {
     }
 
     private fun confirm(c: Canvas, s: GameState, w: Float, color: Int) {
-        val mid = w / 2
-        pen.plate(c, mid - 290, 128f, 580f, 288f, 20f, Palette.PANEL, 0xFFFFFF.fade(0.2f))
-        pen.display(c, "RESET PROGRESS?", mid, 166f, 30f, Palette.IVORY, Align.CENTER)
-        pen.text(c, "This erases every best score, medal and attempt count.", mid, 240f, 20f, Palette.TEXT, Align.CENTER)
-        pen.text(c, "It cannot be undone. Your settings are kept.", mid, 270f, 19f, Palette.MUTED, Align.CENTER)
+        val l = s.layout
+        val first = s.layout.spots.firstOrNull()
+        val last = s.layout.spots.lastOrNull()
+        val mid = if (first != null && last != null) (first.x + last.right) / 2f else (l.left + l.right) / 2f
+        val pw = minOf(580f, (l.right - l.left).coerceAtLeast(0f))
+        pen.plate(c, mid - pw / 2f, 128f, pw, 288f, 20f, Palette.PANEL, 0xFFFFFF.fade(0.2f))
+        val maxText = (pw - 36f).coerceAtLeast(1f)
+        val head = "RESET PROGRESS?"
+        val body1 = "This erases every best score, medal and attempt count."
+        val body2 = "It cannot be undone. Your settings are kept."
+        pen.display(c, head, mid, 166f, SignalFont.fit(head, 30f, maxText), Palette.IVORY, Align.CENTER)
+        val s1 = minOf(20f, 20f * maxText / pen.textWidth(body1, 20f))
+        val s2 = minOf(19f, 19f * maxText / pen.textWidth(body2, 19f))
+        pen.text(c, body1, mid, 240f, s1, Palette.TEXT, Align.CENTER)
+        pen.text(c, body2, mid, 270f, s2, Palette.MUTED, Align.CENTER)
         for (b in s.layout.spots) {
             val yes = b.action == Action.RESET_YES
             pen.button(c, b, if (yes) "ERASE" else "KEEP IT", color, !yes, s.pressed === b, Palette.CORAL)
         }
+        focusRing(c, s)
     }
 
     private companion object {

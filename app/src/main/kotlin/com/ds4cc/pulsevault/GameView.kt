@@ -62,7 +62,9 @@ class GameView(context: Context, private val game: GameController) : SurfaceView
     }
 
     /** Must not return while anything can still draw to the surface. */
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
+    override fun surfaceDestroyed(holder: SurfaceHolder) = stopLoop()
+
+    fun stopLoop() {
         loop?.finish()
         loop = null
     }
@@ -74,10 +76,15 @@ class GameView(context: Context, private val game: GameController) : SurfaceView
         val k = (World.HEIGHT / h).toFloat()
         val i = e.actionIndex
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> game.input.push(Input.DOWN, e.getX(i) * k, e.getY(i) * k)
-            MotionEvent.ACTION_MOVE -> game.input.push(Input.MOVE, e.x * k, e.y * k)
-            // The input stays held until the last finger leaves.
-            MotionEvent.ACTION_UP -> game.input.push(Input.UP, e.x * k, e.y * k)
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                game.input.push(Input.DOWN, e.getX(i) * k, e.getY(i) * k, e.getPointerId(i))
+            MotionEvent.ACTION_MOVE -> for (p in 0 until e.pointerCount) {
+                game.input.push(Input.MOVE, e.getX(p) * k, e.getY(p) * k, e.getPointerId(p))
+            }
+            MotionEvent.ACTION_POINTER_UP ->
+                game.input.push(Input.POINTER_UP, e.getX(i) * k, e.getY(i) * k, e.getPointerId(i))
+            // ACTION_UP is only sent for the last finger still down.
+            MotionEvent.ACTION_UP -> game.input.push(Input.UP, e.getX(i) * k, e.getY(i) * k, e.getPointerId(i))
             MotionEvent.ACTION_CANCEL -> game.input.push(Input.CANCEL)
         }
         return true

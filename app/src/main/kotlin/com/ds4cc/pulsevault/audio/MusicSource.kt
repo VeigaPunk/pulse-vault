@@ -37,13 +37,19 @@ class EndlessSource(seed: Long, private val worker: Executor) : MusicSource {
     @Volatile var closed = false
 
     /** Renders up to and including [section]; called on the worker only. */
-    fun renderThrough(section: Int) {
-        while (!closed && rendered <= section) {
-            val slot = rendered % SLOTS
-            tags.set(slot, -1)
-            song.renderNext(slots[slot], 0)
-            tags.set(slot, rendered)
-            rendered++
+    fun renderThrough(section: Int, cancelled: () -> Boolean = { false }) {
+        try {
+            while (!closed && rendered <= section && !cancelled()) {
+                val slot = rendered % SLOTS
+                tags.set(slot, -1)
+                song.renderNext(slots[slot], 0)
+                tags.set(slot, rendered)
+                rendered++
+            }
+        } catch (_: OutOfMemoryError) {
+            closed = true
+        } catch (_: RuntimeException) {
+            closed = true
         }
     }
 

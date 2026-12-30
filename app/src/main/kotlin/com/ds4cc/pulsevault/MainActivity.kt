@@ -116,6 +116,7 @@ class MainActivity : Activity(), HostPort {
         // With the music muted there is no reason to stop what the player is listening to.
         if (save.musicVolume > 0f) focus.gain()
         audio.resume()
+        game.resume()
         if (!noisyRegistered) {
             // System broadcast; a plain registration is allowed for these on every API level.
             registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
@@ -135,6 +136,7 @@ class MainActivity : Activity(), HostPort {
     }
 
     override fun onDestroy() {
+        view.stopLoop()
         audio.shutdown()
         super.onDestroy()
     }
@@ -148,6 +150,17 @@ class MainActivity : Activity(), HostPort {
     override fun onBackPressed() = game.input.push(Input.BACK)
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val dir = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> Input.DIR_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> Input.DIR_DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT -> Input.DIR_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> Input.DIR_RIGHT
+            else -> null
+        }
+        if (dir != null) {
+            if (event.repeatCount == 0) game.input.push(dir)
+            return true
+        }
         if (isJump(keyCode)) {
             if (event.repeatCount == 0) game.input.push(Input.KEY_DOWN)
             return true

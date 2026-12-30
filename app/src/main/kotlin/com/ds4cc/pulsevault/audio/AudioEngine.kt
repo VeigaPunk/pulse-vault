@@ -7,6 +7,7 @@ import com.ds4cc.pulsevault.synth.Sfx
 import com.ds4cc.pulsevault.synth.SignalSong
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Ties the synthesizer to the outputs. Music is rendered on one worker thread and kept in memory
@@ -19,6 +20,7 @@ class AudioEngine : AudioPort {
         @Volatile var cancelled = false
         @Volatile var progress = 0f
         @Volatile var source: MusicSource? = null
+        @Volatile var loadingEndless: EndlessSource? = null
         /** Set when rendering failed; the run then plays without music rather than hanging. */
         @Volatile var failed = false
     }
@@ -52,6 +54,7 @@ class AudioEngine : AudioPort {
     private fun Job.cancel() {
         cancelled = true
         (source as? EndlessSource)?.closed = true
+        loadingEndless?.closed = true
     }
 
     override fun prepare(track: Int, seed: Long) {
@@ -66,7 +69,11 @@ class AudioEngine : AudioPort {
             tuned = track
             sfx.tune(track)
         }
-        if (!worker.isShutdown) worker.execute { render(next) }
+        try {
+            worker.execute { render(next) }
+        } catch (_: RejectedExecutionException) {
+            next.failed = true
+        }
     }
 
     private fun render(j: Job) {
@@ -74,16 +81,27 @@ class AudioEngine : AudioPort {
         try {
             if (j.track == Signals.ENDLESS) {
                 val s = EndlessSource(j.seed, worker)
-                s.renderThrough(0)
-                j.progress = 0.6f
-                s.renderThrough(1)
-                if (j.cancelled) s.closed = true else j.source = s
+                j.loadingEndless = s
+                try {
+                    s.renderThrough(0) { j.cancelled }
+                    if (j.cancelled) return
+                    j.progress = 0.6f
+                    if (!s.closed) s.renderThrough(1) { j.cancelled }
+                    if (j.cancelled) return
+                    if (s.closed) j.failed = true else j.source = s
+                    if (j.cancelled) s.closed = true
+                } finally {
+                    j.loadingEndless = null
+                }
             } else {
                 val pcm = SignalSong(Signals.all[j.track]).render({ j.progress = it }, { j.cancelled })
                 if (pcm != null) j.source = TrackSource(pcm)
             }
         } catch (e: OutOfMemoryError) {
             Log.w("PulseVault", "Not enough memory for music", e)
+            j.failed = true
+        } catch (e: RuntimeException) {
+            Log.w("PulseVault", "Music rendering failed", e)
             j.failed = true
         }
     }
