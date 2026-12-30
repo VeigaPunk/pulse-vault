@@ -9,6 +9,7 @@ enum Game {
     /// The page fills the screen and keeps clear of the notch itself.
     static let fullBleed = true
     static let pause = "window.GamePage && GamePage.pause()"
+    static let autoPause = "window.GamePage && GamePage.autoPause()"
     static let resume = "window.GamePage && GamePage.resume()"
     /// What web/android and web/page ask of the phone.
     static let bridge = """

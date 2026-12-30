@@ -35,9 +35,12 @@ class GameController(
     private var drift = 0.0
     private var driftTime = 0f
     private var previewDelay = 0f
+    private var musicSuppressed = false
     private var bestBefore = 0
     private var fingerDown = false
     private var keyDown = false
+    /** Touch pointers still down and the spot each pressed, if any. */
+    private val touches = HashMap<Int, Spot?>()
 
     init {
         state.selected = save.selected
@@ -48,7 +51,11 @@ class GameController(
     fun resize(width: Float, insetL: Float, insetT: Float, insetR: Float, insetB: Float) {
         state.layout.resize(width, insetL, insetT, insetR, insetB)
         state.layout.arrange(state)
+        resetFocus(state.focusByKey)
     }
+
+    /** Clears menu-music suppression after returning to the app, without unpausing a run. */
+    fun resume() = input.push(Input.APP_RESUME)
 
     /** Advances to [nanos] (the frame clock) and leaves [state] ready to draw. */
     fun frame(nanos: Long) {
@@ -81,51 +88,98 @@ class GameController(
             val kind = input.poll() ?: return
             val x = input.x
             val y = input.y
+            val pointer = input.pointerId
             when (kind) {
-                Input.DOWN -> down(x, y)
-                Input.MOVE -> state.pressed?.let { if (it.slider) slide(it, x, false) }
-                Input.UP -> up(x, y)
+                Input.DOWN -> down(x, y, pointer)
+                Input.MOVE -> move(x, pointer)
+                Input.UP -> up(x, y, pointer)
+                Input.POINTER_UP -> pointerUp(x, y, pointer)
                 Input.CANCEL -> {
-                    state.pressed = null
-                    fingerDown = false
+                    clearTouches()
                     syncHeld()
                 }
+                Input.DIR_UP -> direction(0, -1)
+                Input.DIR_DOWN -> direction(0, 1)
+                Input.DIR_LEFT -> direction(-1, 0)
+                Input.DIR_RIGHT -> direction(1, 0)
                 Input.KEY_DOWN -> {
+                    musicSuppressed = false
                     if (state.screen == Screen.PLAY) {
                         keyDown = true
                         jump()
-                    } else primary()
+                    } else activateFocused()
                 }
                 Input.KEY_UP -> {
                     keyDown = false
                     syncHeld()
                 }
                 Input.BACK -> back()
-                Input.AUTO_PAUSE -> if (state.screen == Screen.PLAY) pause()
+                Input.AUTO_PAUSE -> {
+                    musicSuppressed = true
+                    if (state.screen == Screen.PLAY) pause()
+                    audio.cut()
+                }
+                Input.APP_RESUME -> musicSuppressed = false
             }
         }
     }
 
-    private fun down(x: Float, y: Float) {
+    private fun down(x: Float, y: Float, pointer: Int) {
+        musicSuppressed = false
+        state.focusByKey = false
         val spot = state.layout.hit(x, y)
         if (state.screen == Screen.PLAY) {
             if (spot != null) pause() else {
+                touches[pointer] = null
                 fingerDown = true
                 jump()
             }
             return
         }
-        state.pressed = spot
+        if (spot == null && state.screen == Screen.TITLE) {
+            act(Action.PLAY, 0)
+            return
+        }
+        touches[pointer] = spot
+        if (spot != null) {
+            state.pressed = spot
+            val i = state.layout.spots.indexOf(spot)
+            if (i >= 0) state.focusIndex = i
+        }
         if (spot != null && spot.slider) slide(spot, x, false)
-        if (spot == null && state.screen == Screen.TITLE) act(Action.PLAY, 0)
     }
 
-    private fun up(x: Float, y: Float) {
-        fingerDown = false
+    private fun move(x: Float, pointer: Int) {
+        val spot = touches[pointer] ?: return
+        if (spot.slider) slide(spot, x, false)
+    }
+
+    /** [Input.UP] is the last finger leaving; [Input.POINTER_UP] releases one finger while others stay down. */
+    private fun up(x: Float, y: Float, pointer: Int) {
+        val spot = touches[pointer]
+        clearTouches()
         syncHeld()
-        val spot = state.pressed ?: return
+        if (spot != null) {
+            if (spot.slider) slide(spot, x, true) else if (spot.contains(x, y)) act(spot.action, spot.index)
+        }
+    }
+
+    private fun pointerUp(x: Float, y: Float, pointer: Int) {
+        val spot = touches.remove(pointer)
+        if (state.pressed == null || touches.values.none { it === state.pressed }) {
+            state.pressed = touches.values.firstOrNull { it != null }
+        }
+        if (touches.isEmpty()) fingerDown = false
+        syncHeld()
+        if (spot != null) {
+            if (spot.slider) slide(spot, x, true) else if (spot.contains(x, y)) act(spot.action, spot.index)
+        }
+    }
+
+    private fun clearTouches() {
+        touches.clear()
         state.pressed = null
-        if (spot.slider) slide(spot, x, true) else if (spot.contains(x, y)) act(spot.action, spot.index)
+        fingerDown = false
     }
 
     private fun jump() {
@@ -138,20 +192,76 @@ class GameController(
     }
 
     private fun releaseAll() {
-        fingerDown = false
+        clearTouches()
         keyDown = false
         state.sim.held = false
-        state.pressed = null
     }
 
-    private fun primary() {
-        when (state.screen) {
-            Screen.TITLE -> act(Action.PLAY, 0)
-            Screen.SELECT -> act(Action.ENTER, 0)
-            Screen.PAUSE -> act(Action.RESUME, 0)
-            Screen.RESULT -> act(if (state.hasNext) Action.NEXT else Action.RETRY, 0)
-            else -> Unit
+    private fun focusedSpot(): Spot? {
+        val spots = state.layout.spots
+        if (spots.isEmpty()) return null
+        return spots[state.focusIndex.coerceIn(0, spots.size - 1)]
+    }
+
+    private fun activateFocused() {
+        val spot = focusedSpot() ?: return
+        state.focusIndex = state.layout.spots.indexOf(spot).coerceAtLeast(0)
+        state.focusByKey = true
+        if (!spot.slider) act(spot.action, spot.index)
+    }
+
+    private fun direction(dx: Int, dy: Int) {
+        if (state.screen == Screen.PLAY) {
+            if (dx == 0 && dy < 0) {
+                keyDown = true
+                jump()
+            }
+            return
         }
+        musicSuppressed = false
+        state.focusByKey = true
+        val spots = state.layout.spots
+        val current = focusedSpot() ?: return
+        state.focusIndex = spots.indexOf(current)
+        if (dx != 0 && current.slider) {
+            nudgeSlider(current, dx)
+            return
+        }
+        var best = -1
+        var bestScore = Float.MAX_VALUE
+        var fallback = -1
+        var fallbackScore = Float.MAX_VALUE
+        for (i in spots.indices) {
+            if (i == state.focusIndex) continue
+            val s = spots[i]
+            val along = dx * (s.cx - current.cx) + dy * (s.cy - current.cy)
+            if (along <= 1f) continue
+            val across = abs(if (dx != 0) s.cy - current.cy else s.cx - current.cx)
+            val score = along + across * 2f
+            if (score < fallbackScore) {
+                fallbackScore = score
+                fallback = i
+            }
+            if (across <= along && score < bestScore) {
+                bestScore = score
+                best = i
+            }
+        }
+        state.focusIndex = if (best >= 0) best else if (fallback >= 0) fallback else state.focusIndex
+    }
+
+    private fun nudgeSlider(s: Spot, by: Int) {
+        when (s.action) {
+            Action.MUSIC -> save.musicVolume = (Math.round(save.musicVolume * 20) + by).coerceIn(0, 20) / 20f
+            Action.SFX -> save.sfxVolume = (Math.round(save.sfxVolume * 20) + by).coerceIn(0, 20) / 20f
+            Action.OFFSET -> {
+                nudgeOffset(by * 5)
+                return
+            }
+            else -> return
+        }
+        applyMix()
+        save.save()
     }
 
     private fun back() {
@@ -163,6 +273,7 @@ class GameController(
                 if (state.confirmReset) {
                     state.confirmReset = false
                     state.layout.arrange(state)
+                    resetFocus(state.focusByKey)
                 } else leaveSettings()
             }
             Screen.PLAY -> if (state.phase == Phase.CLEARING) finish() else pause()
@@ -184,6 +295,7 @@ class GameController(
             Action.SELECT -> if (state.selected != index) {
                 state.selected = index
                 save.selected = index
+                save.save()
                 audio.cut()
                 previewDelay = PREVIEW_DEBOUNCE
             } else startRun()
@@ -199,7 +311,7 @@ class GameController(
             }
             Action.SIGNALS -> open(Screen.SELECT)
             Action.QUIT -> quit()
-            Action.RESUME -> resume()
+            Action.RESUME -> resumeRun()
             Action.OFFSET_DOWN -> nudgeOffset(-5)
             Action.OFFSET_UP -> nudgeOffset(5)
             Action.HAPTICS -> {
@@ -210,11 +322,13 @@ class GameController(
             Action.RESET -> {
                 state.confirmReset = true
                 state.layout.arrange(state)
+                resetFocus(state.focusByKey)
             }
             Action.RESET_NO, Action.RESET_YES -> {
                 if (a == Action.RESET_YES) save.resetProgress()
                 state.confirmReset = false
                 state.layout.arrange(state)
+                resetFocus(state.focusByKey)
             }
             Action.PAUSE, Action.MUSIC, Action.SFX, Action.OFFSET -> Unit
         }
@@ -248,9 +362,25 @@ class GameController(
         state.screen = s
         state.screenTime = 0f
         state.confirmReset = false
-        state.pressed = null
+        clearTouches()
+        syncHeld()
         state.layout.arrange(state)
+        resetFocus(state.focusByKey)
         host.keepScreenOn(s == Screen.PLAY)
+    }
+
+    private fun resetFocus(byKey: Boolean = false) {
+        val l = state.layout
+        val spot = when (state.screen) {
+            Screen.TITLE -> l.find(Action.PLAY)
+            Screen.SELECT -> l.find(Action.SELECT, state.selected) ?: l.find(Action.ENTER)
+            Screen.SETTINGS -> if (state.confirmReset) l.find(Action.RESET_NO) else l.find(Action.MUSIC)
+            Screen.PLAY -> l.find(Action.PAUSE)
+            Screen.PAUSE -> l.find(Action.RESUME)
+            Screen.RESULT -> l.find(if (state.hasNext) Action.NEXT else Action.RETRY)
+        } ?: l.spots.firstOrNull()
+        state.focusIndex = if (spot == null) 0 else l.spots.indexOf(spot).coerceAtLeast(0)
+        state.focusByKey = byKey
     }
 
     private fun leaveSettings() {
@@ -269,12 +399,12 @@ class GameController(
         if (previewDelay <= 0f && !(after && state.screenTime < 2.5f)) {
             seed = wanted
             audio.prepare(state.selected, seed)
-            if (!audio.active && audio.isReady(state.selected, seed)) {
+            if (!musicSuppressed && !audio.active && audio.isReady(state.selected, seed)) {
                 if (fromRun || (after && state.endless)) {
                     val at = if (after) state.finalX else state.sim.x
                     val from = floor(at / World.PHRASE_LENGTH) * SECTION_SECONDS
                     audio.start(from, after(0.15), PREVIEW_GAIN, from, from + SECTION_SECONDS)
-                } else if (state.endless) audio.start(SECTION_SECONDS * 2, after(0.15), PREVIEW_GAIN)
+                } else if (state.endless) audio.start(SECTION_SECONDS, after(0.15), PREVIEW_GAIN)
                 else audio.start(SECTION_SECONDS * 3, after(0.15), PREVIEW_GAIN, SECTION_SECONDS * 3, state.signal.lengthSeconds.toDouble())
             }
         }
@@ -295,6 +425,8 @@ class GameController(
         state.sim = Sim(level, state.practiceRun)
         state.attempt = 0
         state.deaths = 0
+        state.jumps = 0
+        state.onPulse = 0
         state.hint = !save.hintSeen
         state.newBest = false
         state.newSecured = false
@@ -321,8 +453,6 @@ class GameController(
         save.save()
         drift = 0.0
         driftTime = 0f
-        state.jumps = 0
-        state.onPulse = 0
         state.pulseFlash = 0f
         state.fx.clearTrail()
     }
@@ -554,7 +684,7 @@ class GameController(
         open(Screen.PAUSE)
     }
 
-    private fun resume() {
+    private fun resumeRun() {
         releaseAll()
         open(Screen.PLAY)
         if (state.phase == Phase.LOADING) return

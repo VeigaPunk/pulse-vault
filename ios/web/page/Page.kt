@@ -64,6 +64,9 @@ private class Page(private val game: WebGame) {
         window.GamePage = js("({})")
         window.GamePage.pause = { pause() }
         window.GamePage.resume = { resume() }
+        // Called by the shell when headphones vanish or sound is interrupted; the page itself keeps running.
+        window.GamePage.autoPause = { autoPause() }
+        Sound.context.addEventListener("statechange") { if (Sound.context.state != "running" && !paused) autoPause() }
         window.requestAnimationFrame(::frame)
     }
 
@@ -179,6 +182,14 @@ private class Page(private val game: WebGame) {
         game.cancel()
         game.pause()
         Sound.suspend()
+    }
+
+    /** Pauses the run on lost headphones or an interruption without pausing the page or suspending sound. */
+    private fun autoPause() {
+        if (paused) return
+        held.clear()
+        game.cancel()
+        game.pause()
     }
 
     private fun resume() {

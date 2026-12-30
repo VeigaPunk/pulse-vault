@@ -1,5 +1,6 @@
 package com.ds4cc.pulsevault.game
 
+import com.ds4cc.pulsevault.core.SaveData
 import com.ds4cc.pulsevault.core.Signals
 import com.ds4cc.pulsevault.core.World
 import com.ds4cc.pulsevault.synth.Sfx
@@ -235,6 +236,257 @@ class FlowTest {
     }
 
     @Test
+    fun endlessMenuPreviewStartsInPreRenderedSection() {
+        val r = Rig()
+        r.tap(Action.PLAY)
+        r.tap(Action.SELECT, Signals.ENDLESS)
+        r.run(0.5)
+        assertEquals(GameController.SECTION_SECONDS, r.audio.lastSong, 0.0)
+    }
+
+    @Test
+    fun selectedCardIsPersistedImmediately() {
+        val r = Rig()
+        r.tap(Action.PLAY)
+        r.tap(Action.SELECT, 2)
+        r.back()
+        assertEquals(2, SaveData(r.store).apply { load() }.selected)
+    }
+
+    @Test
+    fun keyboardFocusMovesAndEnterActivatesFocusedSpot() {
+        val r = Rig()
+        fun focused() = r.s.layout.spots[r.s.focusIndex]
+        fun key(input: Input) {
+            r.game.input.push(input)
+            r.frame()
+        }
+
+        assertEquals(Action.PLAY, focused().action)
+        assertFalse(r.s.focusByKey)
+        key(Input.DIR_RIGHT)
+        assertEquals(Action.SETTINGS, focused().action)
+        assertTrue(r.s.focusByKey)
+        key(Input.KEY_DOWN)
+        assertEquals(Screen.SETTINGS, r.s.screen)
+        assertEquals(Action.MUSIC, focused().action)
+
+        val volume = r.save.musicVolume
+        key(Input.DIR_LEFT)
+        assertEquals(volume - 0.05f, r.save.musicVolume, 0.001f)
+        assertEquals(Action.MUSIC, focused().action)
+        key(Input.DIR_DOWN)
+        assertEquals(Action.SFX, focused().action)
+        key(Input.DIR_DOWN)
+        assertEquals(Action.HAPTICS, focused().action)
+        val haptics = r.save.haptics
+        key(Input.KEY_DOWN)
+        assertEquals(!haptics, r.save.haptics)
+
+        r.back()
+        assertEquals(Screen.TITLE, r.s.screen)
+        r.tap(Action.PLAY)
+        assertEquals(Screen.SELECT, r.s.screen)
+        assertEquals(Action.SELECT, focused().action)
+        assertEquals(0, focused().index)
+        key(Input.DIR_RIGHT)
+        assertEquals(Action.SELECT, focused().action)
+        assertEquals(1, focused().index)
+        assertEquals("arrows move focus without selecting", 0, r.s.selected)
+        key(Input.KEY_DOWN)
+        assertEquals(1, r.s.selected)
+        assertEquals(Screen.SELECT, r.s.screen)
+        key(Input.KEY_DOWN)
+        assertEquals(Screen.PLAY, r.s.screen)
+        assertEquals(1, r.s.selected)
+    }
+
+    @Test
+    fun playKeysStillJumpAndPauseAndResultsCanChooseOtherButtons() {
+        val r = Rig()
+        fun focused() = r.s.layout.spots[r.s.focusIndex]
+        fun key(input: Input) {
+            r.game.input.push(input)
+            r.frame()
+        }
+
+        r.tap(Action.PLAY)
+        r.tap(Action.ENTER)
+        while (r.s.phase != Phase.RUNNING) r.frame()
+        key(Input.DIR_UP)
+        assertTrue(r.s.sim.held)
+        key(Input.KEY_UP)
+        assertFalse(r.s.sim.held)
+        key(Input.KEY_DOWN)
+        assertTrue(r.s.sim.held)
+        key(Input.KEY_UP)
+        assertFalse(r.s.sim.held)
+
+        r.back()
+        assertEquals(Screen.PAUSE, r.s.screen)
+        assertEquals(Action.RESUME, focused().action)
+        key(Input.DIR_RIGHT)
+        assertEquals(Action.RESTART, focused().action)
+        key(Input.DIR_RIGHT)
+        assertEquals(Action.SETTINGS, focused().action)
+        key(Input.KEY_DOWN)
+        assertEquals(Screen.SETTINGS, r.s.screen)
+        assertEquals(Screen.PAUSE, r.s.settingsFrom)
+        r.back()
+        assertEquals(Screen.PAUSE, r.s.screen)
+        assertEquals(Action.RESUME, focused().action)
+        key(Input.KEY_DOWN)
+        assertEquals(Screen.PLAY, r.s.screen)
+
+        r.playUntil { r.s.screen == Screen.RESULT }
+        assertEquals(Action.NEXT, focused().action)
+        key(Input.DIR_RIGHT)
+        assertEquals(Action.RETRY, focused().action)
+        key(Input.KEY_DOWN)
+        assertEquals(Screen.PLAY, r.s.screen)
+        assertEquals(0, r.s.selected)
+    }
+
+    @Test
+    fun multiTouchPointersKeepTheirOwnPressAndHold() {
+        val r = Rig()
+        r.tap(Action.PLAY)
+        assertEquals(Screen.SELECT, r.s.screen)
+        val card1 = r.s.layout.find(Action.SELECT, 1)!!
+        val card2 = r.s.layout.find(Action.SELECT, 2)!!
+        r.game.input.push(Input.DOWN, card1.cx, card1.cy, 11)
+        r.game.input.push(Input.DOWN, card2.cx, card2.cy, 12)
+        r.frame()
+        assertEquals(card2, r.s.pressed)
+        r.game.input.push(Input.POINTER_UP, card1.cx, card1.cy, 11)
+        r.frame()
+        assertEquals(1, r.s.selected)
+        assertEquals(card2, r.s.pressed)
+        r.game.input.push(Input.UP, card2.cx, card2.cy, 12)
+        r.frame()
+        assertEquals(2, r.s.selected)
+        assertEquals(null, r.s.pressed)
+
+        r.tap(Action.SETTINGS)
+        assertEquals(Screen.SETTINGS, r.s.screen)
+        val music = r.s.layout.find(Action.MUSIC)!!
+        val hap = r.s.layout.find(Action.HAPTICS)!!
+        r.game.input.push(Input.DOWN, music.x + music.w * 0.2f, music.cy, 21)
+        r.game.input.push(Input.DOWN, hap.cx, hap.cy, 22)
+        r.frame()
+        assertEquals(0.2f, r.save.musicVolume, 0.001f)
+        // The second finger moves elsewhere; only the first finger's MOVE drags the slider.
+        r.game.input.push(Input.MOVE, music.right, hap.cy, 22)
+        r.game.input.push(Input.MOVE, music.x + music.w * 0.7f, music.cy, 21)
+        r.frame()
+        assertEquals(0.7f, r.save.musicVolume, 0.001f)
+        r.game.input.push(Input.POINTER_UP, hap.cx, hap.cy, 22)
+        r.frame()
+        assertEquals("button finger's lift toggles its own button", 0, r.store.map["haptics"])
+        assertEquals(0.7f, r.save.musicVolume, 0.001f)
+        assertEquals("first finger still owns the pressed spot", music, r.s.pressed)
+        r.game.input.push(Input.MOVE, music.x + music.w * 0.9f, music.cy, 21)
+        r.game.input.push(Input.UP, music.x + music.w * 0.9f, music.cy, 21)
+        r.frame()
+        assertEquals(0.9f, r.save.musicVolume, 0.001f)
+        assertEquals(90, r.store.map["music"])
+        assertEquals(null, r.s.pressed)
+
+        r.back()
+        r.tap(Action.ENTER)
+        while (r.s.phase != Phase.RUNNING) r.frame()
+        r.game.input.push(Input.DOWN, 500f, 300f, 31)
+        r.game.input.push(Input.DOWN, 600f, 300f, 32)
+        r.frame()
+        assertTrue(r.s.sim.held)
+        r.game.input.push(Input.POINTER_UP, 600f, 300f, 32)
+        r.frame()
+        assertTrue("non-last finger lift keeps the hold", r.s.sim.held)
+        r.game.input.push(Input.UP, 500f, 300f, 31)
+        r.frame()
+        assertFalse("last finger release clears the hold", r.s.sim.held)
+        r.game.input.push(Input.DOWN, 500f, 300f, 33)
+        r.frame()
+        assertTrue(r.s.sim.held)
+        r.game.input.push(Input.CANCEL)
+        r.frame()
+        assertFalse(r.s.sim.held)
+    }
+
+    @Test
+    fun menuMusicStaysOffAfterAutoPauseUntilUserReturns() {
+        val r = Rig()
+        r.tap(Action.PLAY)
+        r.run(0.5)
+        assertTrue(r.audio.active)
+        r.game.input.push(Input.AUTO_PAUSE)
+        r.frame()
+        assertEquals(Screen.SELECT, r.s.screen)
+        assertFalse(r.audio.active)
+        r.run(1.0)
+        assertFalse(r.audio.active)
+
+        r.game.input.push(Input.DOWN, 600f, 40f)
+        r.frame()
+        assertTrue(r.audio.active)
+        r.game.input.push(Input.UP, 600f, 40f)
+        r.frame()
+
+        r.game.input.push(Input.AUTO_PAUSE)
+        r.frame()
+        assertFalse(r.audio.active)
+        r.game.resume()
+        r.run(0.2)
+        assertTrue(r.audio.active)
+    }
+
+    @Test
+    fun runSectionSettingsLoopStopsOnAutoPause() {
+        val r = Rig()
+        enter(r, 0)
+        r.run(1.0)
+        r.back()
+        r.tap(Action.SETTINGS)
+        r.run(0.5)
+        assertTrue(r.audio.active)
+        r.game.input.push(Input.AUTO_PAUSE)
+        r.frame()
+        assertEquals(Screen.SETTINGS, r.s.screen)
+        assertFalse(r.audio.active)
+        r.run(1.0)
+        assertFalse(r.audio.active)
+    }
+
+    @Test
+    fun pulseCountsSpanTheRunAndShowOnPracticeResults() {
+        val r = Rig()
+        enter(r, 0)
+        while (r.s.phase != Phase.RUNNING) r.frame()
+        r.touch()
+        r.frame()
+        assertEquals(1, r.s.jumps)
+        assertEquals(0, r.s.onPulse)
+        while (r.s.attempt < 2) r.frame()
+        assertEquals(1, r.s.jumps)
+        assertEquals(0, r.s.onPulse)
+        while (r.s.sim.x > 30) r.frame()
+        r.playUntil { r.s.screen == Screen.RESULT }
+        assertEquals(r.s.jumps - 1, r.s.onPulse)
+
+        val p = Rig()
+        p.tap(Action.PLAY)
+        p.tap(Action.PRACTICE)
+        p.tap(Action.ENTER)
+        while (p.s.phase != Phase.RUNNING) p.frame()
+        p.touch()
+        p.frame()
+        assertEquals(1, p.s.jumps)
+        p.playUntil { p.s.screen == Screen.RESULT }
+        assertEquals(Outcome.REHEARSED, p.s.outcome)
+        assertEquals(p.s.jumps - 1, p.s.onPulse)
+    }
+
+    @Test
     fun damagedSavesAreClamped() {
         val r = Rig(setup = { it.map["best0"] = 99999; it.map["selected"] = 42; it.map["offset"] = -9000; it.map["music"] = -4 })
         assertEquals(1000, r.save.best[0])
@@ -267,6 +519,115 @@ class FlowTest {
             r.tap(Action.PLAY); check("select")
             r.tap(Action.ENTER); check("play")
             r.back(); check("pause")
+        }
+    }
+
+    @Test
+    fun narrowWindowsKeepSpotsInsideAndSeparate() {
+        val widths = listOf(280f, 320f, 340f, 396f, 440f, 480f, 500f, 560f, 595f, 596f, 600f, 640f, 720f, 960f)
+        val insets = listOf(
+            floatArrayOf(0f, 0f, 0f, 0f),
+            floatArrayOf(24f, 0f, 24f, 0f),
+            floatArrayOf(48f, 0f, 0f, 16f),
+            floatArrayOf(0f, 0f, 48f, 16f),
+        )
+        val r = Rig()
+        for (w in widths) for (ins in insets) {
+            r.game.resize(w, ins[0], ins[1], ins[2], ins[3])
+            val l = r.s.layout
+            if (l.right - l.left < 200f) continue
+            for (practice in listOf(false, true)) {
+                r.s.save.practice = practice
+                for (screen in listOf(Screen.TITLE, Screen.SELECT, Screen.SETTINGS, Screen.PAUSE, Screen.RESULT)) {
+                    for (confirm in if (screen == Screen.SETTINGS) listOf(false, true) else listOf(false)) {
+                        for (outcome in if (screen == Screen.RESULT) listOf(Outcome.SECURED, Outcome.ENDLESS) else listOf(Outcome.SECURED)) {
+                            r.s.screen = screen
+                            r.s.confirmReset = confirm
+                            r.s.outcome = outcome
+                            r.s.selected = if (outcome == Outcome.ENDLESS) Signals.ENDLESS else 2
+                            l.arrange(r.s)
+                            val name = "w=$w l=${l.left} screen=$screen confirm=$confirm practice=$practice outcome=$outcome"
+                            val spots = l.spots
+                            for (a in spots) {
+                                assertTrue("$name ${a.action} positive size", a.w > 0f && a.h > 0f)
+                                assertTrue("$name ${a.action} inside content", a.x >= l.left - 0.01f && a.right <= l.right + 0.01f &&
+                                    a.y >= l.top - 0.01f && a.bottom <= l.bottom - 0.01f)
+                                for (b in spots) if (a !== b) {
+                                    val apart = a.right + a.slop <= b.x - b.slop || b.right + b.slop <= a.x - a.slop ||
+                                        a.bottom + a.slop <= b.y - b.slop || b.bottom + b.slop <= a.y - a.slop
+                                    assertTrue("$name touch areas ${a.action} and ${b.action} overlap", apart)
+                                }
+                                for (fx in floatArrayOf(0.2f, 0.5f, 0.8f)) for (fy in floatArrayOf(0.25f, 0.5f, 0.75f)) {
+                                    val hit = l.hit(a.x + a.w * fx, a.y + a.h * fy)
+                                    assertTrue("$name tap on ${a.action} hits $hit", hit != null && hit.action == a.action && hit.index == a.index)
+                                }
+                                if (a.slider) {
+                                    var prev = -1f
+                                    for (i in 0..10) {
+                                        val f = Layout.fraction(a, a.x + a.w * i / 10f)
+                                        assertTrue("$name slider fraction $f", f >= prev && f in 0f..1f)
+                                        prev = f
+                                    }
+                                    assertEquals(0f, Layout.fraction(a, a.x), 0f)
+                                    assertEquals(1f, Layout.fraction(a, a.right), 0f)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun narrowWindowsAcceptTapsAndRightwardSliderDrags() {
+        for (w in listOf(320f, 340f, 396f, 480f, 560f)) {
+            val r = Rig(w)
+            r.tap(Action.SETTINGS)
+            assertEquals(Screen.SETTINGS, r.s.screen)
+
+            val before = r.save.offsetMs
+            r.tap(Action.OFFSET_UP)
+            assertEquals(before + 5, r.save.offsetMs)
+            r.tap(Action.OFFSET_UP)
+            assertEquals(before + 10, r.save.offsetMs)
+            r.tap(Action.OFFSET_DOWN)
+            assertEquals(before + 5, r.save.offsetMs)
+
+            val offset = r.s.layout.find(Action.OFFSET)!!
+            assertTrue("offset track width ${offset.w}", offset.w >= 20f)
+            r.save.offsetMs = 0
+            val x0 = offset.x + offset.w * 0.2f
+            val x1 = offset.x + offset.w * 0.8f
+            r.game.input.push(Input.DOWN, x0, offset.cy)
+            r.frame()
+            r.game.input.push(Input.MOVE, x1, offset.cy)
+            r.game.input.push(Input.UP, x1, offset.cy)
+            r.frame()
+            assertTrue("dragging right raised sync offset at $w", r.save.offsetMs > 40)
+
+            val music = r.s.layout.find(Action.MUSIC)!!
+            r.game.input.push(Input.DOWN, music.x, music.cy)
+            r.game.input.push(Input.MOVE, music.right, music.cy)
+            r.game.input.push(Input.UP, music.right, music.cy)
+            r.frame()
+            assertEquals(1f, r.save.musicVolume, 0.001f)
+
+            r.tap(Action.RESET)
+            assertTrue(r.s.confirmReset)
+            r.tap(Action.RESET_NO)
+            assertFalse(r.s.confirmReset)
+            r.back()
+            assertEquals(Screen.TITLE, r.s.screen)
+
+            r.tap(Action.PLAY)
+            assertEquals(Screen.SELECT, r.s.screen)
+            r.tap(Action.PRACTICE)
+            assertTrue(r.save.practice)
+            r.tap(Action.SETTINGS)
+            assertEquals(Screen.SETTINGS, r.s.screen)
+            r.back()
+            assertEquals(Screen.SELECT, r.s.screen)
         }
     }
 

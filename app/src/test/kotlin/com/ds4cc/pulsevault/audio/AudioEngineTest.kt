@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAudioTrack
+import java.lang.reflect.Array as ReflectArray
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -88,5 +89,52 @@ class AudioEngineTest {
         val across = ShortArray(200)
         s.read(6L * SECTION_FRAMES - 50, across, 0, 100)
         assertEquals(want[0], across[100])
+    }
+
+    @Test
+    fun endlessInitialRenderHonoursCancellation() {
+        val s = EndlessSource(5, Executor { })
+        var checks = 0
+        s.renderThrough(1) { ++checks > 1 }
+        assertFalse(s.closed)
+        assertEquals(2, checks)
+
+        val song = EndlessSong(5)
+        val first = ShortArray(SECTION_FRAMES * 2)
+        song.renderNext(first, 0)
+        val got = ShortArray(SECTION_FRAMES * 2)
+        s.read(0, got, 0, SECTION_FRAMES)
+        assertArrayEquals(first, got)
+
+        val second = ShortArray(512)
+        s.read(SECTION_FRAMES.toLong(), second, 0, 512)
+        assertArrayEquals(ShortArray(512), second)
+    }
+
+    @Test
+    fun endlessWorkerRenderFailureClosesWithoutThrowing() {
+        val s = EndlessSource(5, Executor { it.run() })
+        val field = EndlessSource::class.java.getDeclaredField("slots")
+        field.isAccessible = true
+        ReflectArray.set(field.get(s), 0, null)
+        s.renderThrough(0)
+        assertTrue(s.closed)
+
+        val out = ShortArray(512)
+        s.read(0, out, 0, out.size)
+        assertArrayEquals(ShortArray(out.size), out)
+    }
+
+    @Test
+    fun prepareAfterShutdownFailsWithoutThrowing() {
+        val e = AudioEngine()
+        e.shutdown()
+        e.prepare(1, 99L)
+        assertTrue(e.isReady(1, 99L))
+        e.prepare(Signals.ENDLESS, 100L)
+        assertTrue(e.isReady(Signals.ENDLESS, 100L))
+        e.start(0.0, System.nanoTime(), 1f)
+        assertTrue(e.songTime(System.nanoTime()).isNaN())
+        e.shutdown()
     }
 }

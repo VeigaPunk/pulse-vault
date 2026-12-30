@@ -41,13 +41,15 @@ private class PulseVault : WebGame, HostPort {
 
     override fun down(id: Int, x: Float, y: Float) {
         fingers.add(id)
-        game.input.push(Input.DOWN, x * k, y * k)
+        game.input.push(Input.DOWN, x * k, y * k, id)
     }
-    override fun move(id: Int, x: Float, y: Float) { if (id == fingers.firstOrNull()) game.input.push(Input.MOVE, x * k, y * k) }
+    override fun move(id: Int, x: Float, y: Float) {
+        if (id in fingers) game.input.push(Input.MOVE, x * k, y * k, id)
+    }
     override fun up(id: Int, x: Float, y: Float) {
-        fingers.remove(id)
-        // The input stays held until the last finger leaves.
-        if (fingers.isEmpty()) game.input.push(Input.UP, x * k, y * k)
+        if (!fingers.remove(id)) return
+        // ACTION_UP is only sent for the last finger; other lifts still finish their own tap.
+        game.input.push(if (fingers.isEmpty()) Input.UP else Input.POINTER_UP, x * k, y * k, id)
     }
     override fun cancel() {
         fingers.clear()
@@ -56,7 +58,15 @@ private class PulseVault : WebGame, HostPort {
 
     override fun key(code: Int, pressed: Boolean, repeat: Boolean): Boolean {
         when (code) {
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_BUTTON_A ->
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (pressed) {
+                    if (!repeat) game.input.push(Input.DIR_UP)
+                } else game.input.push(Input.KEY_UP)
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (pressed && !repeat) game.input.push(Input.DIR_DOWN)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (pressed && !repeat) game.input.push(Input.DIR_LEFT)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (pressed && !repeat) game.input.push(Input.DIR_RIGHT)
+            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_BUTTON_A ->
                 if (!repeat) game.input.push(if (pressed) Input.KEY_DOWN else Input.KEY_UP)
             KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_START -> if (pressed && !repeat) game.input.push(Input.BACK)
             else -> return false
@@ -64,9 +74,24 @@ private class PulseVault : WebGame, HostPort {
         return true
     }
 
-    override fun axes(x: Float, y: Float, hatX: Float, hatY: Float) = Unit
-    override fun pause() = game.input.push(Input.AUTO_PAUSE)
-    override fun resume() = Unit
+    private val axisHeld = BooleanArray(4)
+
+    override fun axes(x: Float, y: Float, hatX: Float, hatY: Float) {
+        val dx = if (hatX != 0f) hatX else x
+        val dy = if (hatY != 0f) hatY else y
+        val now = booleanArrayOf(dx < -0.5f, dx > 0.5f, dy < -0.5f, dy > 0.5f)
+        val kinds = arrayOf(Input.DIR_LEFT, Input.DIR_RIGHT, Input.DIR_UP, Input.DIR_DOWN)
+        for (i in 0 until 4) {
+            if (now[i] && !axisHeld[i]) game.input.push(kinds[i])
+            if (i == 2 && !now[i] && axisHeld[i]) game.input.push(Input.KEY_UP)
+            axisHeld[i] = now[i]
+        }
+    }
+    override fun pause() {
+        axisHeld.fill(false)
+        game.input.push(Input.AUTO_PAUSE)
+    }
+    override fun resume() = game.resume()
 
     override fun buzz(kind: Buzz) { if (save.haptics) haptics.buzz(kind) }
     override fun keepScreenOn(on: Boolean) = web.keepScreenOn(on)
