@@ -1,0 +1,21 @@
+{
+  "tag": "v1.0.1",
+  "title": "Pulse Vault 1.0.1",
+  "notes": "Installs over 1.0.0 and keeps your medals and settings.\n\n## What is new\n\n- Two fingers no longer get in each other's way: each one keeps its own button, slider or jump.\n- Keyboard and gamepad arrows move a visible ring through the menus and adjust sliders; Enter picks.\n- Buttons and sliders stay inside narrow split-screen and foldable windows.\n- The on-the-pulse count covers the whole run, also in practice.\n- The Open Channel preview starts with its music, and one section that fails no longer ends the run.\n- Music stops when headphones disconnect or another app takes over the sound.\n- Tapping a signal saves your choice at once.\n- Texts on tablets no longer run into buttons or the vault door.\n\n## iPhone\n\n- A run pauses when headphones disconnect, or when a call or Siri takes over the sound.\n\n`pulse-vault-1.0.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `pulse-vault-1.0.1.apk`: `ac9ae8dda60e8da895138e92f76f2ac7af4263416cd94e2c51e70883f8a61daf`\n- `pulse-vault-1.0.1.ipa`: `6aaaab61ad0b33445fe4015b0ca68e71f48693ba0acee1bad40c059415afa1f6`\n",
+  "files": [
+    {
+      "name": "pulse-vault-1.0.1.apk",
+      "branch": "downloads",
+      "path": "pulse-vault.apk",
+      "sha256": "ac9ae8dda60e8da895138e92f76f2ac7af4263416cd94e2c51e70883f8a61daf"
+    }
+  ],
+  "ipas": [
+    {
+      "run": 52828400374,
+      "artifact": "pulse-vault-ipa",
+      "name": "pulse-vault-1.0.1.ipa",
+      "sha256": "6aaaab61ad0b33445fe4015b0ca68e71f48693ba0acee1bad40c059415afa1f6"
+    }
+  ]
+}
