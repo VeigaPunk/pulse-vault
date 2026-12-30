@@ -8,7 +8,7 @@ This is the native Android edition of the web game from [ds4cc.com/magga](https:
 
 ## Install
 
-Download `pulse-vault-1.0.0.apk` from the [latest release](../../releases/latest), open it on an Android phone or tablet, and allow installs from your browser or file manager when Android asks. It needs Android 7.0 or newer, no account, no network and no permissions beyond vibration.
+Download `pulse-vault-1.0.1.apk` from the [latest release](../../releases/latest), open it on an Android phone or tablet, and allow installs from your browser or file manager when Android asks. It needs Android 7.0 or newer, no account, no network and no permissions beyond vibration.
 
 ## How to play
 
